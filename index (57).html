@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RSCC - Scanner QR Asset</title>
+<style>
+:root{--maroon:#650d2d;--gold:#e4bd52;--ink:#25232a;--muted:#6b7280}*{box-sizing:border-box}body{margin:0;background:#f5f3f1;color:var(--ink);font:16px Arial,sans-serif}.top{background:var(--maroon);color:#fff;padding:18px 20px;font-weight:700}.top small{display:block;font-weight:400;opacity:.85;margin-top:4px}.wrap{max-width:640px;margin:18px auto;padding:0 14px}.card{background:white;border:1px solid #e7e2e2;border-radius:16px;padding:16px;box-shadow:0 4px 18px #0000000b}h2{margin:0 0 8px;font-size:20px}.muted{color:var(--muted);font-size:14px;line-height:1.45}video{display:block;width:100%;max-height:55vh;object-fit:cover;background:#111;border-radius:12px;margin:14px 0}button{border:0;border-radius:10px;padding:13px 16px;font-weight:700;cursor:pointer;background:var(--gold);color:#382b0c;width:100%;margin-top:10px}button.secondary{background:#f5e9ed;color:var(--maroon)}input{width:100%;padding:13px;border:1px solid #d7d2d2;border-radius:10px;font-size:16px;margin-top:8px}.status{padding:12px;background:#f8f4e8;border-radius:10px;margin-top:12px;font-size:14px;line-height:1.45}.ok{background:#eaf7ee;color:#166534}.err{background:#fff0f0;color:#991b1b}.hidden{display:none}
+</style>
+</head>
+<body>
+<div class="top">RSCC · SCANNER QR ASSET<small>Pindai label inventaris untuk Stock Opname</small></div>
+<div class="wrap"><div class="card">
+<h2>Pemindaian QR Code</h2>
+<div class="muted">Izinkan akses kamera pada halaman ini. Arahkan kamera ke QR yang berisi Kode Inventaris RSCC.</div>
+<video id="video" playsinline muted class="hidden"></video>
+<button id="start">Aktifkan Kamera</button>
+<button id="stop" class="secondary hidden">Matikan Kamera</button>
+<div id="status" class="status">Siap. Tekan Aktifkan Kamera untuk mulai memindai.</div>
+<div style="margin-top:18px"><label for="manual"><b>Atau masukkan kode secara manual</b></label><input id="manual" placeholder="Contoh: RSCC-AST-0001" autocomplete="off"><button id="sendManual" class="secondary">Kirim Kode ke RSCC</button></div>
+</div></div>
+<script>
+(function(){
+ const video=document.getElementById('video'),status=document.getElementById('status'),start=document.getElementById('start'),stop=document.getElementById('stop');
+ let stream=null, timer=null, busy=false, last='', lastAt=0, jsQRFn=null;
+ function say(t,kind){status.textContent=t;status.className='status'+(kind?' '+kind:'');}
+ function stopCamera(){if(timer)clearTimeout(timer);timer=null;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}video.pause();video.srcObject=null;video.classList.add('hidden');start.classList.remove('hidden');stop.classList.add('hidden');}
+ function sendCode(raw){const code=String(raw||'').trim();if(!code)return;say('QR terbaca: '+code+'. Mengirim kode ke aplikasi RSCC...','ok');stopCamera();if(window.opener&&!window.opener.closed){window.opener.postMessage({type:'RSCC_ASSET_QR_RESULT',code:code},'*');setTimeout(()=>window.close(),350);}else{say('Aplikasi RSCC tidak ditemukan sebagai jendela pembuka. Buka scanner melalui tombol di aplikasi RSCC.','err');}}
+ function loadJsQR(){return new Promise((resolve,reject)=>{if(window.jsQR)return resolve(window.jsQR);const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';sc.onload=()=>window.jsQR?resolve(window.jsQR):reject(new Error('Library jsQR tidak tersedia.'));sc.onerror=()=>reject(new Error('Tidak dapat memuat library QR. Periksa koneksi internet.'));document.head.appendChild(sc);});}
+ async function startCamera(){try{say('Memuat pemindai QR...');jsQRFn=await loadJsQR();if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('Browser tidak menyediakan akses kamera. Pastikan halaman dibuka melalui HTTPS.');stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});video.srcObject=stream;await video.play();video.classList.remove('hidden');start.classList.add('hidden');stop.classList.remove('hidden');say('Kamera aktif. Arahkan QR ke tengah kamera.','ok');const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});const tick=()=>{if(!stream)return;if(video.readyState>=2&&video.videoWidth){const w=video.videoWidth,h=video.videoHeight;if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}ctx.drawImage(video,0,0,w,h);const frame=ctx.getImageData(0,0,w,h);const result=jsQRFn(frame.data,w,h,{inversionAttempts:'attemptBoth'});if(result&&result.data&&!busy){const value=String(result.data).trim(),now=Date.now();if(value&&(value!==last||now-lastAt>2500)){busy=true;last=value;lastAt=now;sendCode(value);return;}}}timer=setTimeout(tick,180);};tick();}catch(e){stopCamera();say('Kamera tidak dapat dijalankan: '+(e&&e.message?e.message:String(e))+'. Periksa izin kamera untuk situs scanner ini.','err');}}
+ start.addEventListener('click',startCamera);stop.addEventListener('click',()=>{stopCamera();say('Kamera dimatikan.');});document.getElementById('sendManual').addEventListener('click',()=>sendCode(document.getElementById('manual').value));
+ window.addEventListener('message',e=>{if(e.data&&e.data.type==='RSCC_ASSET_QR_STOP'){stopCamera();say('Sesi scanner dihentikan.');}});
+ window.addEventListener('beforeunload',stopCamera);
+})();
+</script>
+</body></html>
